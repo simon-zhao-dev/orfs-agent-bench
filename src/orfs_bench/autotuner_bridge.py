@@ -22,7 +22,12 @@ from .space import Space
 def autotuner_space(cfg: BenchConfig, space: Space) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for p in space.params.values():
-        entry = {"type": "int" if p.kind == "int" else "float", "minmax": [p.lo, p.hi], "step": p.step or 0}
+        # AutoTuner reads step 0 as "continuous" for a float but as "constant" for an int,
+        # so a whole-number setting needs step 1 to be searched at all.
+        if p.kind == "int":
+            entry = {"type": "int", "minmax": [int(p.lo), int(p.hi)], "step": int(p.step or 1)}
+        else:
+            entry = {"type": "float", "minmax": [p.lo, p.hi], "step": p.step or 0}
         if p.kind == "clock":
             out["_SDC_FILE_PATH"] = Path(cfg.flow.base_sdc).name
             out["_SDC_CLK_PERIOD"] = entry

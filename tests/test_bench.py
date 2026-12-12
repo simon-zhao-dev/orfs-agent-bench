@@ -131,7 +131,8 @@ def test_random_and_report(cfg):
 def test_autotuner_bridge(cfg, tmp_path):
     space = load_space(cfg)
     at = autotuner_space(cfg, space)
-    assert at["_SDC_CLK_PERIOD"]["minmax"] == [7.0, 13.0] and at["CORE_UTILIZATION"]["type"] == "int"
+    assert at["_SDC_CLK_PERIOD"]["minmax"] == [7.0, 13.0] and at["_SDC_CLK_PERIOD"]["step"] == 0
+    assert at["CORE_UTILIZATION"] == {"type": "int", "minmax": [20, 70], "step": 1}  # step 0 would freeze it
     s = BenchSession(cfg, "seed", 1)
     s.wait([s.submit({"CORE_UTILIZATION": 45, "PLACE_DENSITY": 0.6})["run_id"]])
     s.close()
