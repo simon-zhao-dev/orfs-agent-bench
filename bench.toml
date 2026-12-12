@@ -55,3 +55,11 @@ max_turns = 80
 
 [output]
 dir = "bench_out"
+
+[prices."qwen/qwen3.6-27b"]
+input_per_m = 0.249
+output_per_m = 2.43
+
+[prices."openai/gpt-oss-120b"]
+input_per_m = 0.03
+output_per_m = 0.15
