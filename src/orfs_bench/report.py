@@ -198,6 +198,7 @@ def _chart(report: dict[str, Any], path: Path) -> Path | None:
     ax.set_xlabel("Flow runs used")
     ax.set_ylabel(f"Best score so far ({report['objective']}, lower is better)")
     ax.set_xlim(1, budget)
+    ax.xaxis.set_major_locator(matplotlib.ticker.MaxNLocator(integer=True))
     ax.grid(True, color="#e6e6e6", linewidth=0.8)
     ax.set_axisbelow(True)
     for side in ("top", "right"):
