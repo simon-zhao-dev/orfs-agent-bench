@@ -27,6 +27,13 @@ def _latest_sessions(events: list[dict[str, Any]]) -> dict[tuple[str, int], str]
     return {k: v[1] for k, v in latest.items()}
 
 
+def _baseline(events: list[dict[str, Any]]) -> float | None:
+    """Score of the design's own settings: the latest successful `check` run."""
+    checks = [e for e in events if e.get("type") == "run" and e.get("method") == "check"
+              and e.get("score") is not None]
+    return checks[-1]["score"] if checks else None
+
+
 def best_so_far(runs: list[dict[str, Any]], budget: int) -> list[float | None]:
     by_index = {int(r["run_index"]): r for r in runs}
     out: list[float | None] = []
@@ -107,6 +114,12 @@ def build_report(cfg: BenchConfig, ledger: Ledger | None = None) -> dict[str, An
             "flow_hours_total": round(wall / 3600, 2),
         })
 
+    baseline = _baseline(events)
+    for s in summary:
+        med = s["median_best_score"]
+        s["vs_default_pct"] = (round((baseline - med) / baseline * 100, 2)
+                               if baseline and med is not None else None)
+
     # runs needed to match random search's median final result
     rnd = next((s for s in summary if s["method"] == "random"), None)
     if rnd and rnd["median_best_score"] is not None:
@@ -119,7 +132,8 @@ def build_report(cfg: BenchConfig, ledger: Ledger | None = None) -> dict[str, An
                     hits.append(hit)
             s["runs_to_match_random"] = _median([float(h) for h in hits])
             s["trials_matching_random"] = f"{len(hits)}/{s['trials']}"
-    return {"summary": summary, "curves": curves, "budget": budget, "objective": cfg.objective}
+    return {"summary": summary, "curves": curves, "budget": budget, "objective": cfg.objective,
+            "baseline": baseline}
 
 
 def write_report(cfg: BenchConfig, report: dict[str, Any]) -> list[Path]:
@@ -137,14 +151,20 @@ def write_report(cfg: BenchConfig, report: dict[str, Any]) -> list[Path]:
                     w.writerow([m, t, i, "" if v is None else v])
     written.append(csv_path)
 
-    cols = ["method", "trials", "median_best_score", "best_score", "worst_trial_best", "runs_to_match_random",
+    cols = ["method", "trials", "median_best_score", "vs_default_pct", "best_score", "worst_trial_best",
+            "runs_to_match_random",
             "trials_matching_random", "failed_runs_pct", "invalid_calls_per_trial", "tokens_per_trial",
             "cost_per_trial_usd", "flow_hours_total"]
     lines = [f"# Results ({report['objective']} score, lower is better, budget {report['budget']} runs)", "",
+             (f"Design's own settings score {_fmt(report['baseline'])} (the latest `check` run)."
+              if report.get("baseline") is not None else
+              "No baseline: run `python -m orfs_bench check` to score the design's own settings."), "",
              "| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
     for s in report["summary"]:
         lines.append("| " + " | ".join(_fmt(s.get(c)) for c in cols) + " |")
     lines += ["", "- median_best_score: the median, across trials, of each trial's best score.",
+              "- vs_default_pct: how much better median_best_score is than the design's own settings "
+              "(positive = better).",
               "- runs_to_match_random: median number of runs a method needed to reach random search's "
               "median final score (trials that never reached it are left out; see trials_matching_random).",
               "- invalid_calls_per_trial: tool calls rejected for bad arguments, unknown tools or unknown run ids.",
@@ -192,6 +212,11 @@ def _chart(report: dict[str, Any], path: Path) -> Path | None:
             ax.fill_between(xs, lo, hi, step="post", color=color, alpha=0.12, linewidth=0)
         if med and med[-1] == med[-1]:
             ends.append((med[-1], m))
+    baseline = report.get("baseline")
+    if baseline is not None:
+        ax.axhline(baseline, color="#666666", linewidth=1, linestyle=(0, (4, 3)), zorder=1)
+        ax.annotate("design's own settings", xy=(1, baseline), xytext=(4, 4), textcoords="offset points",
+                    fontsize=8, color="#666666")
     for y, name in ends:
         ax.annotate(name, xy=(budget, y), xytext=(6, 0), textcoords="offset points", va="center",
                     fontsize=8, color="#191919")

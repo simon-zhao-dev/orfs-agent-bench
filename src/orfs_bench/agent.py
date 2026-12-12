@@ -38,8 +38,24 @@ How to work:
 # The same prompt is used for every model, so differences come from the model, not the prompt.
 
 
+def _extra(msg: Any, name: str) -> Any:
+    """A field the OpenAI SDK does not define (e.g. OpenRouter's reasoning fields)."""
+    value = getattr(msg, name, None)
+    if value is None:
+        value = (getattr(msg, "model_extra", None) or {}).get(name)
+    return value
+
+
 def _msg_to_dict(msg: Any) -> dict[str, Any]:
     d: dict[str, Any] = {"role": "assistant", "content": msg.content or ""}
+    # Pass the model's reasoning back unchanged, as OpenRouter recommends during tool calling,
+    # so it can continue its line of thought after reading tool results. Same for every model.
+    details = _extra(msg, "reasoning_details")
+    reasoning = _extra(msg, "reasoning")
+    if details:
+        d["reasoning_details"] = details
+    elif reasoning:
+        d["reasoning"] = reasoning
     if getattr(msg, "tool_calls", None):
         d["tool_calls"] = [
             {"id": tc.id, "type": "function",
@@ -131,9 +147,13 @@ async def run_agent(cfg: BenchConfig, model: str, method: str, trial: int, sessi
             tokens_in, tokens_out, tokens_reasoning = tokens_in + i, tokens_out + o, tokens_reasoning + r
             msg = resp.choices[0].message
             messages.append(_msg_to_dict(msg))
-            record({"turn": turns, "assistant": msg.content, "tool_calls": messages[-1].get("tool_calls")})
+            reasoning = _extra(msg, "reasoning")
+            record({"turn": turns, "assistant": msg.content, "reasoning": reasoning,
+                    "tool_calls": messages[-1].get("tool_calls")})
             if msg.content:
                 log(f"  [{method} t{trial}] {msg.content.strip()[:300]}")
+            elif isinstance(reasoning, str) and reasoning.strip():
+                log(f"  [{method} t{trial}] (thinking) {reasoning.strip()[:200]}")
 
             if not getattr(msg, "tool_calls", None):
                 if budget_left == 0 or nudges >= 3:

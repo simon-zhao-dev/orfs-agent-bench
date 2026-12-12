@@ -223,3 +223,43 @@ def test_mcp_over_stdio(cfg):
             assert r["runs"][0]["status"] == "ok"
 
     asyncio.run(go())
+
+
+def test_reasoning_is_passed_back_and_recorded(cfg):
+    seen = []
+
+    class ThinkingLLM(ScriptedLLM):
+        def _reply(self, content, calls=None):
+            resp = super()._reply(content, calls)
+            msg = resp.choices[0].message
+            msg.reasoning = f"thinking at step {self.step}"
+            msg.reasoning_details = [{"type": "reasoning.text", "text": msg.reasoning, "index": 0}]
+            return resp
+
+        async def create(self, **kw):
+            seen.append([m for m in kw["messages"] if m["role"] == "assistant"])
+            return await super().create(**kw)
+
+    session = BenchSession(cfg, "agent-thinking", 1, session="th01")
+    asyncio.run(run_agent(cfg, "scripted", "agent-thinking", 1, "th01", server=build_server(session),
+                          llm=ThinkingLLM(), log=lambda *_: None))
+    session.close()
+    # the second call already carries the first reply's reasoning, unchanged
+    assert seen[1][0]["reasoning_details"][0]["text"] == "thinking at step 1"
+    lines = (cfg.out_dir / "transcripts" / "agent-thinking-t1-th01.jsonl").read_text().splitlines()
+    assert json.loads(lines[0])["reasoning"] == "thinking at step 1"
+
+
+def test_report_baseline_from_check(cfg):
+    s = BenchSession(cfg, "check", 0, budget=1)
+    s.wait([s.submit({})["run_id"]])
+    s.close()
+    run_random(cfg, 1, log=lambda *_: None)
+    rep = build_report(cfg)
+    base = rep["baseline"]
+    assert base is not None
+    row = rep["summary"][0]
+    assert row["vs_default_pct"] == round((base - row["median_best_score"]) / base * 100, 2)
+    assert all(r["method"] != "check" for r in rep["summary"])
+    write_report(cfg, rep)
+    assert "Design's own settings score" in (cfg.out_dir / "report.md").read_text()
