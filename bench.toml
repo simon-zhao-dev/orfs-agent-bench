@@ -21,18 +21,17 @@ stop_stage = "finish"                                    # finish | route | cts 
 [space.CORE_UTILIZATION]
 type = "int"
 min = 20
-max = 70
+max = 50
 
-[space.PLACE_DENSITY]
+[space.PLACE_DENSITY_LB_ADDON]
 type = "float"
-min = 0.30
-max = 0.90
-step = 0.01
+min = 0.0
+max = 0.2
 
 [space.CLK_PERIOD]
-type = "clock"            # written into a copy of the base SDC for each run
-min = 1.0
-max = 3.0
+type = "clock"
+min = 0.8
+max = 5.0
 
 [objective]
 kind = "autotuner"        # "autotuner" = AutoTuner's default score; "area_at_timing" = area with timing met
