@@ -1,0 +1,27 @@
+{
+  "CORE_UTILIZATION": {
+    "type": "int",
+    "minmax": [
+      20,
+      50
+    ],
+    "step": 1
+  },
+  "PLACE_DENSITY_LB_ADDON": {
+    "type": "float",
+    "minmax": [
+      0.0,
+      0.2
+    ],
+    "step": 0
+  },
+  "_SDC_FILE_PATH": "constraint.sdc",
+  "_SDC_CLK_PERIOD": {
+    "type": "float",
+    "minmax": [
+      0.8,
+      5.0
+    ],
+    "step": 0
+  }
+}
